@@ -1,0 +1,7 @@
+{
+  "id": "demo-001",
+  "timestamp": "2026-02-13T16:11",
+  "service": "checkout-api",
+  "title": "High CPU usage on checkout-api",
+  "description": "CPU above 85% on checkout-api pods for 5 minutes; p95 latency SLO at risk."
+}

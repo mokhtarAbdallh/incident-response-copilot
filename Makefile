@@ -5,7 +5,7 @@
 export UV_PYTHON_INSTALL_DIR := $(CURDIR)/.uv-python
 export UV_LINK_MODE := copy
 
-.PHONY: help install up down db-check ingest test lint fmt eval mcp-metrics mcp-runbooks mcp-smoke inspect-metrics inspect-runbooks
+.PHONY: help install up down db-check ingest test lint fmt eval mcp-metrics mcp-runbooks mcp-smoke inspect-metrics inspect-runbooks demo
 
 help:
 	@echo "make install   - create .venv and install deps (uv sync)"
@@ -17,6 +17,7 @@ help:
 	@echo "make lint      - ruff check + format check"
 	@echo "make fmt       - ruff auto-fix + format"
 	@echo "make eval      - run every eval/eval_*.py and print metrics"
+	@echo "make demo      - start the 3 A2A agents and triage a demo alert (ARGS=--approve|--reject)"
 	@echo "make mcp-smoke - spawn both MCP servers over stdio and call every tool"
 	@echo "make inspect-metrics / inspect-runbooks - open the MCP Inspector (needs Node)"
 
@@ -63,3 +64,6 @@ inspect-metrics:
 
 inspect-runbooks:
 	npx @modelcontextprotocol/inspector uv run python -m irc.mcp_servers.runbooks
+
+demo:
+	uv run python scripts/demo.py $(ARGS)
