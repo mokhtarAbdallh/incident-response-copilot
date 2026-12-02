@@ -23,6 +23,7 @@ class Settings(BaseSettings):
 
     # --- Embeddings (local, free) ---
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L6-v2"
 
     # --- LLM provider (switchable) ---
     llm_provider: Literal["anthropic", "bedrock"] = "anthropic"

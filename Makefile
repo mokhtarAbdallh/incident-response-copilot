@@ -5,13 +5,14 @@
 export UV_PYTHON_INSTALL_DIR := $(CURDIR)/.uv-python
 export UV_LINK_MODE := copy
 
-.PHONY: help install up down db-check test lint fmt eval
+.PHONY: help install up down db-check ingest test lint fmt eval
 
 help:
 	@echo "make install   - create .venv and install deps (uv sync)"
 	@echo "make up        - start Postgres+pgvector and wait until healthy"
 	@echo "make down      - stop containers (data volume kept)"
 	@echo "make db-check  - print installed pgvector version"
+	@echo "make ingest    - chunk + embed runbooks into pgvector (needs make up)"
 	@echo "make test      - run pytest"
 	@echo "make lint      - ruff check + format check"
 	@echo "make fmt       - ruff auto-fix + format"
@@ -28,6 +29,9 @@ down:
 
 db-check:
 	docker compose exec -T db psql -U irc -d irc -tAc "SELECT 'pgvector ' || extversion FROM pg_extension WHERE extname='vector'"
+
+ingest:
+	uv run python -m irc.rag.ingest
 
 test:
 	uv run pytest
