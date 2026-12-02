@@ -11,8 +11,21 @@
 
 **My exercise:** `test_env_example_covers_every_setting` in `tests/test_scaffold.py`.
 
-**Quiz answers**
-_(to fill in)_
+**Quiz (asked for model answers instead of answering first)**
+1. *pyproject.toml vs uv.lock?* pyproject declares allowed ranges; uv.lock pins exact versions
+   (including transitive deps). Without the lock, CI can resolve newer versions than my laptop
+   → "works on my machine".
+2. *New SQL file in docker-entrypoint-initdb.d never runs?* Init scripts run only on first
+   start with an empty data volume. Dev fix: `docker compose down -v` then `make up`.
+   Real systems: migrations (e.g. Alembic), not init scripts.
+3. *Why eval/ separate from tests/, and no "F1 > 0.8" test?* Tests = fast, deterministic
+   pass/fail on correctness; evals = numbers to track. A hard F1 threshold breaks on data/seed
+   changes without any bug, tempts tuning to the test, and is slow. Test model *behaviour*
+   instead (e.g. obvious spike scores higher than a normal point; no leakage in the split).
 
 **What I got wrong**
-_(to fill in)_
+- Did not attempt the quiz myself. Next phase: answer first, then compare.
+
+**Real-world issues hit while scaffolding**
+- Healthcheck via Unix socket went green during init (temp server is socket-only) → probe TCP.
+- fsync in Docker Desktop/WSL was seconds per file → dev-only `fsync=off`, never in prod.
