@@ -8,6 +8,9 @@ authors = [
 ]
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "a2a-sdk[http-server]>=1.4.0",
+    "fastapi>=0.165.0",
+    "httpx>=0.29.0",
     "joblib>=1.6.0",
     "mcp[cli]>=2.3,<3",
     "numpy>=2.5.5",
@@ -19,6 +22,7 @@ dependencies = [
     "rank-bm25>=0.2.2",
     "scikit-learn>=1.9.1",
     "sentence-transformers>=6.3.0",
+    "uvicorn>=0.55.0",
 ]
 
 [build-system]
@@ -39,6 +43,7 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+filterwarnings = ["ignore:Legacy A2A tracing is deprecated:DeprecationWarning"]
 markers = [
     "integration: needs docker-compose services running (make up)",
 ]
