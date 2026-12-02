@@ -18,6 +18,24 @@ make test
 make eval
 ```
 
+## MCP servers (Phase 3)
+
+Built on the official `mcp` Python SDK 2.x (`MCPServer`), stdio transport.
+
+| Server | Tools | Notes |
+|---|---|---|
+| `metrics-mcp` | `get_metrics(minutes, end)`, `score_anomaly(minutes, end)` | Isolation Forest from Phase 1; labels never exposed |
+| `runbooks-mcp` | `search_runbooks(query, k, mode)`, `get_runbook(runbook_id)` + resource `runbook://{id}` | hybrid RAG from Phase 2; ids allow-listed |
+
+```bash
+make ingest && make eval  # once: index runbooks, train + save the anomaly model
+make mcp-smoke            # spawn both servers over stdio, call every tool
+make inspect-metrics      # MCP Inspector UI (needs Node; docs list 22.23+/24.22+/26.12+)
+```
+
+Use from Claude Desktop / any MCP client: command `uv`, args
+`["--directory", "<repo>", "run", "python", "-m", "irc.mcp_servers.metrics"]`.
+
 ## Layout
 
 | Path | What |

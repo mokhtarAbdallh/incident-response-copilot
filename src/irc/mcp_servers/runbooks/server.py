@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 from collections.abc import Callable
-from functools import cache
 from pathlib import Path
 from typing import Annotated
 
@@ -53,17 +53,37 @@ class Runbook(BaseModel):
     markdown: str
 
 
+class _Lazy:
+    """Build the searcher once, thread-safely. Failures are not cached: the next call retries
+    (e.g. Postgres was still starting)."""
+
+    def __init__(self, factory: Callable[[], RunbookSearcher]) -> None:
+        self._factory, self._value, self._lock = factory, None, threading.Lock()
+
+    def __call__(self) -> RunbookSearcher:
+        with self._lock:  # a search arriving during warm-up waits here, in a worker thread
+            if self._value is None:
+                self._value = self._factory()
+            return self._value
+
+
 def build_server(
-    searcher_factory: Callable[[], RunbookSearcher], runbook_dir: Path = RUNBOOK_DIR
+    searcher_factory: Callable[[], RunbookSearcher],
+    runbook_dir: Path = RUNBOOK_DIR,
+    warm_up: bool = False,
 ) -> MCPServer:
-    """`searcher_factory` is called on the first search, not at start-up: loading the
-    embedding model + connecting to Postgres is slow, and a server that takes a minute to
-    answer `initialize` looks dead to the client."""
+    """Loading the embedding model + connecting to Postgres is slow (minutes on a cold
+    Windows machine). It must not block `initialize`, or the client thinks the server is
+    dead. So: lazy, and with `warm_up=True` already started in a background thread.
+    (Sync tools run in a worker thread, `anyio.to_thread.run_sync` in mcp/server/mcpserver/
+    resolve.py, so waiting on the lock does not freeze the event loop.)"""
     mcp = MCPServer(
         "runbooks-mcp",
         instructions="Search and read the team's incident runbooks. Read-only.",
     )
-    searcher = cache(searcher_factory)
+    searcher = _Lazy(searcher_factory)
+    if warm_up:
+        threading.Thread(target=_warm, args=(searcher,), daemon=True, name="warm-up").start()
 
     def load(runbook_id: str) -> Runbook:
         # Validate BEFORE touching the filesystem: the id comes from an LLM, and an LLM
@@ -120,13 +140,23 @@ def build_server(
     return mcp
 
 
+def _warm(searcher: _Lazy) -> None:
+    try:
+        searcher()
+        log.info("runbooks-mcp: search backend warm")
+    except Exception:  # noqa: BLE001 - logged; the first real search will retry
+        log.exception("warm-up failed")
+
+
 def default_searcher() -> RunbookSearcher:
     from irc.rag import store
     from irc.rag.embeddings import SentenceTransformerEmbedder
 
-    return RunbookSearcher(store.connect(), SentenceTransformerEmbedder())
+    s = RunbookSearcher(store.connect(), SentenceTransformerEmbedder())
+    s.embedder.embed(["warm up"])  # the model itself is lazy: force the load now
+    return s
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO)  # stderr; stdout belongs to the protocol
-    build_server(default_searcher).run(transport="stdio")
+    build_server(default_searcher, warm_up=True).run(transport="stdio")

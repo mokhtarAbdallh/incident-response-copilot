@@ -105,3 +105,60 @@ before claiming "hybrid improves hit@3".
 
 **Quiz answers**
 _(to fill in)_
+
+## Phase 3: MCP servers
+
+**Docs used:** github.com/modelcontextprotocol/python-sdk (README, docs/client, docs/get-started/testing.md),
+modelcontextprotocol.io/docs/develop/build-server and /docs/tools/inspector, pypi.org/project/mcp
+(2.3.0). Then verified every signature in the installed package (`MCPServer.tool/resource/run`,
+`Client`, `StdioServerParameters`, `CallToolResult.structured_content/is_error`).
+
+**Concepts**
+- **MCP = a standard plug for tools.** Server advertises tools (name + description + JSON
+  schema); any client (Claude Desktop, our agents, the Inspector) can list and call them.
+  Write the tool once, use it from every client. Protocol: JSON-RPC 2.0.
+- **Tool vs resource vs prompt:** tools are called by the *model* (it decides); resources
+  are read by the *client/app* (it decides); prompts are templates the *user* picks.
+  runbooks-mcp exposes the same runbook as tool `get_runbook` and resource `runbook://{id}`.
+- **Transports:** stdio (client spawns the server as a subprocess, messages on stdin/stdout,
+  so the server must never `print`: logs go to stderr) vs Streamable HTTP (remote server,
+  many clients, needs auth).
+- **Schemas from type hints:** `Annotated[int, Field(ge=1, le=1440)]` becomes JSON Schema
+  min/max; the SDK validates before our code runs. Pydantic return types -> `output_schema`
+  + `structured_content` (machine-readable) next to the text content (for the LLM).
+- **Errors are results, not crashes:** a raised `ToolError` comes back as
+  `is_error=True` with a message, so the LLM can read it and retry (e.g. the unknown-id
+  error lists the valid ids).
+- **Security at the tool boundary:** tool arguments come from an LLM that may be
+  prompt-injected. `get_runbook` allow-lists ids by regex + existing file
+  (`../../.env` is rejected). Ground-truth labels never leave metrics-mcp.
+- **Tool annotations:** `read_only_hint=True` tells clients these tools are safe to call
+  without asking the user. Remediation (Phase 5) will be the opposite.
+
+**SDK note:** `mcp` 2.x renamed v1 `FastMCP` to `MCPServer` and added a high-level
+`Client(...)` (URL, `StdioServerParameters`, or an in-process server object for tests).
+Most tutorials online still show v1.
+
+**Engineering lessons**
+- A test folder named `tests/mcp/` with `__init__.py` shadowed the real `mcp` package
+  (`cannot import name 'Client'`). Renamed to `tests/mcp_servers/`.
+- First stdio run: the first search took 776 s because torch + the embedding model loaded
+  inside that call (cold Windows + Defender). Fix: load in a background thread at start-up
+  behind a lock (`_Lazy`); `initialize` stays fast (4-11 s server start), a search that
+  arrives early waits. Re-run: first search 321 s (the smoke script searches immediately,
+  so there is no idle time to hide the load), warm search 36 ms. Real fix on a server
+  would be a pre-warmed container / image with the model baked in.
+- Features are precomputed once for the whole series; valid only because they are causal
+  (Phase 1 leakage test).
+
+**Results** (`make up && make mcp-smoke`, real subprocesses over stdio): both servers list
+and call every tool; a labelled spike window -> `is_anomalous: true` (6/30 minutes flagged,
+max score 0.645 vs threshold 0.449, suspect `error_rate`); a calm hour -> 0 flagged;
+`minutes: 0` and `../../.env` come back as `is_error`, not crashes. Tests: 19 MCP tests
+(in-memory `Client`, incl. a pgvector integration test).
+
+**My exercise:** `flagged_runs` in `src/irc/ml/runs.py` (tests in `tests/ml/test_runs.py`).
+Until done, `score_anomaly` returns `incidents: null`.
+
+**Quiz answers**
+_(to fill in)_

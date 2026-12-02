@@ -99,3 +99,28 @@ async def test_search_over_real_runbooks(indexed) -> None:
     assert [h["rank"] for h in hits] == [1, 2, 3]
     assert hits[0]["runbook_id"] == "disk-full"
     assert len({h["runbook_id"] for h in hits}) == 3
+
+
+async def test_warm_up_builds_searcher_once_and_search_waits_for_it() -> None:
+    import threading
+    import time
+
+    from irc.rag.search import Hit
+
+    calls, ready = [], threading.Event()
+
+    class SlowSearcher:
+        def search(self, query, mode, k):
+            return [Hit("disk-full", "Disk full", "Symptoms", "text", 1)]
+
+    def factory():
+        calls.append(1)
+        time.sleep(0.3)  # simulate the slow model load
+        ready.set()
+        return SlowSearcher()
+
+    async with Client(build_server(factory, warm_up=True), raise_exceptions=True) as c:
+        res = await c.call_tool("search_runbooks", {"query": "disk is full"})
+    assert ready.is_set()
+    assert res.structured_content["hits"][0]["runbook_id"] == "disk-full"
+    assert len(calls) == 1  # warm-up thread and the tool call shared one build
