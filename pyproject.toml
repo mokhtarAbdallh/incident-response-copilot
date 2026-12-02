@@ -1,0 +1,41 @@
+[project]
+name = "irc"
+version = "0.1.0"
+description = "Incident Response Copilot: multi-agent (A2A + MCP) DevOps incident triage with ML anomaly detection, runbook RAG, and human-approved remediation."
+readme = "README.md"
+authors = [
+    { name = "mokhtarAbdallh", email = "md_mokhtar@outlook.com" }
+]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.3",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.12,<0.14.0"]
+build-backend = "uv_build"
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests", "eval"]
+
+[tool.ruff.lint]
+# E/F = pycodestyle + pyflakes, I = isort, B = bugbear, UP = pyupgrade, SIM = simplify
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "integration: needs docker-compose services running (make up)",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]

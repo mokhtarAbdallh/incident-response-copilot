@@ -1,0 +1,32 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: irc-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-irc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-irc}
+      POSTGRES_DB: ${POSTGRES_DB:-irc}
+      # Dev only: skip fsync during initdb (it was taking minutes on Docker Desktop/WSL).
+      POSTGRES_INITDB_ARGS: "--no-sync"
+    # Dev only: no durability. Everything stored here (runbook chunks + embeddings) is
+    # rebuilt from source files by a script, so a crash loses nothing we can't regenerate.
+    # NEVER use these settings for a real database.
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs once, on first start with an empty volume: enables the pgvector extension.
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h 127.0.0.1 matters: during init the image runs a temporary server on the Unix
+      # socket only, so a socket probe would report healthy before init scripts finish.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      # First start runs initdb, which can take a while on a cold Docker engine.
+      start_period: 60s
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:
