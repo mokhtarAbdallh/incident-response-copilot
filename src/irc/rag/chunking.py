@@ -78,10 +78,35 @@ def chunk_markdown(
     return chunks
 
 
-def load_runbooks(folder: str | Path, max_words: int = 120, overlap: int = 30) -> list[Chunk]:
+def chunk_fixed(
+    runbook_id: str, markdown: str, max_words: int = 120, overlap: int = 30
+) -> list[Chunk]:
+    """Baseline: ignore headings, slide fixed word windows over the whole document.
+
+    This is what many tutorials do. Windows can straddle two sections ("...Escalation /
+    Symptoms..."), which is exactly the failure section-aware chunking avoids. Only the
+    runbook title is kept as a header, so the comparison isolates the effect of headings.
+    """
+    if not 0 <= overlap < max_words:
+        raise ValueError("need 0 <= overlap < max_words")
+    title, sections = split_sections(markdown)
+    words = " ".join(f"{name}: {body}" for name, body in sections).split()
+    return [
+        Chunk(runbook_id, title, "window", i, f"{title}\n{' '.join(w)}")
+        for i, w in enumerate(_windows(words, max_words, overlap))
+    ]
+
+
+STRATEGIES = {"section": chunk_markdown, "fixed": chunk_fixed}
+
+
+def load_runbooks(
+    folder: str | Path, max_words: int = 120, overlap: int = 30, strategy: str = "section"
+) -> list[Chunk]:
     """Chunk every *.md file in `folder`. The runbook id is the file name without .md."""
+    chunker = STRATEGIES[strategy]
     chunks: list[Chunk] = []
     for path in sorted(Path(folder).glob("*.md")):
         md = path.read_text(encoding="utf-8")
-        chunks.extend(chunk_markdown(path.stem, md, max_words, overlap))
+        chunks.extend(chunker(path.stem, md, max_words, overlap))
     return chunks

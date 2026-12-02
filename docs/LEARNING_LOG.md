@@ -55,8 +55,53 @@ PR-AUC 0.597 (random 0.052). z-rule baseline F1 0.177. 5 seeds: F1 0.578 +/- 0.0
 
 **My exercise:** `event_recall` in `src/irc/ml/evaluate.py` (tests in `tests/ml/test_evaluate.py`).
 
-**Quiz answers**
-_(to fill in)_
+**Quiz:** skipped (moved on to Phase 2). Questions kept here to revisit:
+1. PR-AUC 0.597: good or bad? (compare to prevalence 0.052, not to 0.5)
+2. Random split instead of time split: better or worse numbers, and why is that a problem?
+3. On-call says too many night pages: which way does the threshold move, and what is lost?
 
-**What I got wrong**
+**Open exercises:** `event_recall` (Phase 1), `.env.example` test (Phase 0).
+
+## Phase 2: Runbook RAG
+
+**Concepts**
+- **Chunking:** split on `##` headings first, then word windows with overlap only if a
+  section is too long. Each chunk starts with "Title > Section" so both BM25 and the
+  embedding know which runbook it belongs to. Small chunks are precise but lose context;
+  big chunks blur the embedding.
+- **Embeddings + cosine:** normalised vectors -> cosine similarity = dot product. pgvector
+  `<=>` = cosine distance = 1 - similarity.
+- **HNSW:** layered proximity graph; greedy walk from sparse top layer to dense bottom.
+  Approximate nearest neighbours in ~log(n). `ORDER BY embedding <=> q` must be the
+  expression itself (not an alias) for the index to be usable.
+- **BM25:** term frequency with saturation (k1) and length normalisation (b), weighted by IDF.
+  Great for exact error strings, blind to paraphrases.
+- **Hybrid with RRF:** fuse RANKS, not scores (BM25 0..30+, cosine -1..1 are not comparable).
+  score = sum of 1/(60 + rank).
+- **Cross-encoder rerank:** reads query+chunk together -> more accurate, ~25x slower
+  (674 ms vs 29 ms/query), so only applied to the top 20 candidates.
+- **hit@k vs MRR:** hit@3 ignores whether the answer is 1st or 3rd; MRR rewards rank 1.
+
+**Results** (`make up && make eval`, 15 runbooks, 30 questions, section chunks 120/30):
+vector hit@1 0.900 / hit@3 0.967; BM25 0.867 / 0.867; hybrid 0.900 / 0.967;
+hybrid+rerank 0.933 / 0.967. With naive fixed 120-word windows: vector hit@3 0.933,
+hybrid 0.967.
+
+**Honest reading:** vector-only already gets 29/30, so hybrid has no room to win at hit@3
+with section-aware chunks. BM25 alone misses paraphrases (0.80 on that type). Hybrid helps
+when chunks are worse (fixed windows). One question = 3.3 points: differences are within
+noise. Golden set is too easy and same-author; a harder, independently written set is needed
+before claiming "hybrid improves hit@3".
+
+**Engineering lessons**
+- First sweep was flat because sections are < 80 words: the sweep didn't test chunk size.
+  Added naive fixed-window chunking as the real comparison.
+- Never change the golden set after seeing results (q30 stayed as committed).
+- sentence-transformers 6.x / transformers 5.x: verified `encode`, `CrossEncoder.predict`,
+  `register_vector`, `BM25Okapi` signatures from the installed packages before using them.
+- First import of torch on this machine took ~100 s (Windows Defender scanning new DLLs).
+
+**My exercise:** `mrr` in `src/irc/rag/metrics.py` (tests in `tests/rag/test_metrics.py`).
+
+**Quiz answers**
 _(to fill in)_

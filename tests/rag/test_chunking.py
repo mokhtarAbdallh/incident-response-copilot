@@ -50,6 +50,16 @@ def test_bad_overlap_rejected() -> None:
         chunk_markdown("d", DOC, max_words=50, overlap=50)
 
 
+def test_fixed_windows_ignore_headings_and_respect_size() -> None:
+    from irc.rag.chunking import chunk_fixed
+
+    chunks = chunk_fixed("d", DOC, max_words=100, overlap=20)
+    assert all(c.section == "window" for c in chunks)
+    bodies = [c.text.split("\n", 1)[1].split() for c in chunks]
+    assert all(len(b) <= 100 for b in bodies)
+    assert bodies[0][-20:] == bodies[1][:20]
+
+
 def test_real_runbooks_load() -> None:
     chunks = load_runbooks(ROOT / "data" / "runbooks")
     ids = {c.runbook_id for c in chunks}

@@ -28,7 +28,14 @@ from irc.rag.search import MODES, RunbookSearcher
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = ROOT / "eval" / "rag_golden.jsonl"
 REPORT = ROOT / "eval" / "rag_report.md"
-CHUNK_CONFIGS = [(60, 15), (MAX_WORDS, OVERLAP), (250, 50)]  # (max_words, overlap)
+# (strategy, max_words, overlap). 'section' = heading-aware (used in prod), 'fixed' = naive
+CHUNK_CONFIGS = [
+    ("section", 60, 15),
+    ("section", MAX_WORDS, OVERLAP),
+    ("fixed", 60, 15),
+    ("fixed", MAX_WORDS, OVERLAP),
+    ("fixed", 250, 50),
+]
 KS = (1, 3, 5)
 
 
@@ -79,14 +86,14 @@ def table(headers: list[str], rows: list[list]) -> str:
 def main() -> int:
     golden = load_golden()
     embedder, reranker = SentenceTransformerEmbedder(), CrossEncoderReranker()
-    results: dict[tuple[int, int], dict[str, dict]] = {}
-    n_chunks: dict[tuple[int, int], int] = {}
+    results: dict[tuple[str, int, int], dict[str, dict]] = {}
+    n_chunks: dict[tuple[str, int, int], int] = {}
 
     with store.connect() as conn:
         for cfg in CHUNK_CONFIGS:
-            chunks = load_runbooks(RUNBOOK_DIR, *cfg)
+            chunks = load_runbooks(RUNBOOK_DIR, cfg[1], cfg[2], strategy=cfg[0])
             n_chunks[cfg] = len(chunks)
-            table_name = f"eval_chunks_{cfg[0]}_{cfg[1]}"
+            table_name = f"eval_chunks_{cfg[0]}_{cfg[1]}_{cfg[2]}"
             store.rebuild_table(conn, chunks, embedder.embed([c.text for c in chunks]), table_name)
             searcher = RunbookSearcher(conn, embedder, reranker, table=table_name)
             searcher.rank_runbooks("warm up", "hybrid_rerank")  # load models before timing
@@ -96,7 +103,7 @@ def main() -> int:
                 + "  ".join(f"{m} hit@3={results[cfg][m]['hit@3']:.3f}" for m in MODES)
             )
 
-    main_cfg = (MAX_WORDS, OVERLAP)
+    main_cfg = ("section", MAX_WORDS, OVERLAP)
     main = results[main_cfg]
     types = sorted({q["type"] for q in golden})
     n_types = {t: sum(q["type"] == t for q in golden) for t in types}
@@ -118,7 +125,7 @@ _Generated {
   Rerank: cross-encoder re-scores the top-20 fused chunks.
 - Metrics at runbook level (a runbook's rank = rank of its best chunk).
 
-## Main config: chunks of max {main_cfg[0]} words, overlap {main_cfg[1]} ({
+## Main config: section-aware chunks, max {main_cfg[1]} words, overlap {main_cfg[2]} ({
         n_chunks[main_cfg]
     } chunks)
 {
@@ -141,12 +148,16 @@ _Generated {
 ## hit@3 by question type (main config)
 {table(["mode"] + types, [[m] + [main[m]["by_type_hit@3"][t] for t in types] for m in MODES])}
 
-## Chunk size sweep (hit@3 / hit@1)
+## Chunking sweep (hit@3 / hit@1)
+Note: no runbook section is longer than ~80 words, so section-aware chunking at 120+ words
+never windows anything. The `fixed` rows ignore headings and are the real chunk-size test.
+(Added after the first run showed the section-only sweep was flat; see Iteration history.)
+
 {
         table(
-            ["max words / overlap", "chunks"] + [f"{m} @3 / @1" for m in MODES],
+            ["strategy", "max words / overlap", "chunks"] + [f"{m} @3 / @1" for m in MODES],
             [
-                [f"{c[0]} / {c[1]}", n_chunks[c]]
+                [c[0], f"{c[1]} / {c[2]}", n_chunks[c]]
                 + [f"{results[c][m]['hit@3']:.3f} / {results[c][m]['hit@1']:.3f}" for m in MODES]
                 for c in CHUNK_CONFIGS
             ],
@@ -163,7 +174,14 @@ _Generated {
         else "None."
     }
 
+## Iteration history
+- First run compared section-aware chunking at 60/120/250 words only: results were
+  identical because sections are short. Added the naive `fixed` strategy so the sweep
+  actually measures chunk size. Golden set and retrieval code unchanged.
+
 ## Caveats
+- q30 ("spike on latency and error_rate right after deploy") was flagged as borderline
+  before the first run: http-5xx-spike is also a defensible answer. Kept as committed.
 - Small, self-written corpus and golden set (same author), so expect optimistic numbers.
   The golden set was committed before any retrieval code existed (see git history) to avoid
   tuning questions to results, but vocabulary overlap between author and questions remains.
