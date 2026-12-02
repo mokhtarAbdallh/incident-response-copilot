@@ -1,0 +1,30 @@
+{"id": "q01", "type": "lexical", "question": "Last State: Terminated, Reason: OOMKilled, Exit Code: 137 on the checkout pod", "expected": "oomkilled-pod"}
+{"id": "q02", "type": "paraphrase", "question": "the payments container keeps getting killed by the kernel because it asks for more RAM than it is allowed", "expected": "oomkilled-pod"}
+{"id": "q03", "type": "lexical", "question": "x509: certificate has expired or is not yet valid when calling api.internal", "expected": "certificate-expiry"}
+{"id": "q04", "type": "paraphrase", "question": "browsers suddenly warn users that our site is not secure and the connection is not private, nothing was deployed", "expected": "certificate-expiry"}
+{"id": "q05", "type": "lexical", "question": "FATAL: sorry, too many clients already", "expected": "db-connection-exhaustion"}
+{"id": "q06", "type": "paraphrase", "question": "after we doubled the number of app replicas, postgres started refusing new sessions", "expected": "db-connection-exhaustion"}
+{"id": "q07", "type": "lexical", "question": "write failed: No space left on device", "expected": "disk-full"}
+{"id": "q08", "type": "paraphrase", "question": "log files filled the volume on the worker node and kubelet started evicting pods", "expected": "disk-full"}
+{"id": "q09", "type": "alert", "question": "ALERT HighErrorRate service=checkout error_rate=7.4% status=503 since 10:42", "expected": "http-5xx-spike"}
+{"id": "q10", "type": "paraphrase", "question": "lots of users get internal server error and bad gateway pages from the shop", "expected": "http-5xx-spike"}
+{"id": "q11", "type": "alert", "question": "ALERT HighCPUUsage pod=search-api-7f9 cpu=96% for 15m", "expected": "high-cpu"}
+{"id": "q12", "type": "paraphrase", "question": "processors on the search service are pegged near 100 percent and requests are being throttled", "expected": "high-cpu"}
+{"id": "q13", "type": "alert", "question": "anomaly detector: drift on mem_pct for service=orders, memory rising steadily for 3 hours", "expected": "memory-leak"}
+{"id": "q14", "type": "paraphrase", "question": "RAM usage of the orders service grows a little every hour and never goes back down even at night", "expected": "memory-leak"}
+{"id": "q15", "type": "lexical", "question": "pod status CrashLoopBackOff, restarts 14", "expected": "crashloopbackoff"}
+{"id": "q16", "type": "paraphrase", "question": "the new container exits a few seconds after starting and kubernetes keeps retrying it with longer and longer waits", "expected": "crashloopbackoff"}
+{"id": "q17", "type": "lexical", "question": "dial tcp: lookup payments.default.svc.cluster.local: no such host", "expected": "dns-resolution-failure"}
+{"id": "q18", "type": "paraphrase", "question": "services cannot find each other by name although all of them are up and healthy", "expected": "dns-resolution-failure"}
+{"id": "q19", "type": "alert", "question": "ALERT KafkaConsumerLagHigh group=email-sender lag=250000", "expected": "kafka-consumer-lag"}
+{"id": "q20", "type": "paraphrase", "question": "notification emails go out 40 minutes late because the workers reading from the topic are falling behind", "expected": "kafka-consumer-lag"}
+{"id": "q21", "type": "alert", "question": "ALERT KubeNodeNotReady node=ip-10-0-3-17 for 6m", "expected": "node-not-ready"}
+{"id": "q22", "type": "paraphrase", "question": "one machine in the cluster stopped reporting to the control plane and its pods show Unknown", "expected": "node-not-ready"}
+{"id": "q23", "type": "paraphrase", "question": "errors started five minutes after we shipped version 2.14, only the new pods fail", "expected": "bad-deploy-rollback"}
+{"id": "q24", "type": "alert", "question": "anomaly detector: flatline on cpu_pct for service=billing, value unchanged for 90 minutes", "expected": "metrics-flatline"}
+{"id": "q25", "type": "paraphrase", "question": "the dashboard shows the exact same number for over an hour, prometheus says the scrape target is down", "expected": "metrics-flatline"}
+{"id": "q26", "type": "lexical", "question": "OOM command not allowed when used memory > 'maxmemory'", "expected": "redis-cache-eviction"}
+{"id": "q27", "type": "paraphrase", "question": "cache hit ratio collapsed and the database is suddenly doing much more work", "expected": "redis-cache-eviction"}
+{"id": "q28", "type": "alert", "question": "ALERT LatencySLOBurnRate service=catalog p99=2.3s error_rate=0.2%", "expected": "high-latency"}
+{"id": "q29", "type": "paraphrase", "question": "pages load slowly but nothing is failing, the slowest one percent of requests take seconds", "expected": "high-latency"}
+{"id": "q30", "type": "alert", "question": "anomaly detector: spike on latency_p95_ms and error_rate for service=checkout right after deploy", "expected": "bad-deploy-rollback"}
