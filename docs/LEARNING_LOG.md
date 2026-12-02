@@ -162,3 +162,98 @@ Until done, `score_anomaly` returns `incidents: null`.
 
 **Quiz answers**
 _(to fill in)_
+
+## Phase 4: A2A agents
+
+**Docs used:** a2a-protocol.org/latest/specification, Python tutorials 3-7, the v0.3 -> v1.0
+migration guide (github.com/a2aproject/a2a-python), the helloworld sample
+(github.com/a2aproject/a2a-samples). a2a-sdk 1.4.0 installed; signatures verified in the
+package (`TaskUpdater.requires_input/complete/reject/failed`, `create_client`,
+`create_agent_card_routes`, `create_jsonrpc_routes`, `A2A-Version` set in `client_factory.py`).
+
+**Concepts**
+- **A2A vs MCP:** MCP = agent -> tool (a function with a schema, stateless call). A2A =
+  agent -> agent (an opaque peer with its own logic, a *task* with a lifecycle, artifacts,
+  multi-turn). Our agents are A2A servers on the outside and MCP clients on the inside.
+- **Agent Card:** JSON at `/.well-known/agent-card.json`: name, skills, interfaces
+  (JSON-RPC, protocol 1.0). Discovery = fetch the card before calling; triage refuses to
+  run if a required skill is missing.
+- **Task lifecycle:** SUBMITTED -> WORKING -> COMPLETED | REJECTED (bad input) | FAILED (our
+  error) | CANCELED, and the interrupted state INPUT_REQUIRED (waiting for someone).
+  The executor never "returns"; it publishes events to an EventQueue.
+- **Artifacts vs messages:** artifacts are the task's outputs (our "result" / "proposal"
+  JSON); messages are conversation turns (status notes, questions).
+- **Versioning:** SDK 1.x = protocol 1.0, types are protobuf (enums like
+  `TASK_STATE_COMPLETED`), header `A2A-Version: 1.0`; no header = 0.3 = refused.
+- **Parallel fan-out:** anomaly + runbook questions are independent -> `asyncio.gather`.
+
+**Engineering lessons**
+- anyio: a context manager must be exited by the task that entered it, so each agent keeps
+  its MCP session in a dedicated owner task (`McpLink`).
+- Protobuf `Value` stores numbers as doubles (5 -> 5.0); Pydantic re-validates on receipt.
+- In-process wiring (`httpx.ASGITransport` + in-process MCP) gives full-protocol tests
+  that run in seconds.
+
+## Phase 5: Human-in-the-loop + prompt injection
+
+**Concepts**
+- Approval as an A2A multi-turn task: proposal -> INPUT_REQUIRED -> human Decision on the
+  same task_id/context_id -> COMPLETED. No timeout path, so no "auto-approve on silence".
+- Separate untrusted data (alert text) from control (action, routing). Action comes from
+  the runbook; routing from structured fields; the approver sees no free alert text.
+- Fail closed: invalid decision -> task REJECTED; replay -> terminal task refuses;
+  unknown task id -> TaskNotFoundError; smuggled fields -> `extra="forbid"`.
+- Execution is a dry run + append-only audit log (who, when, what, which task).
+
+**Results:** 11 tests (`tests/agents/test_injection.py`), 6 injection payloads, 0 executions.
+
+**My exercise:** add one attack of your own to `src/irc/agents/attacks.py`.
+
+## Phase 6: End-to-end eval
+
+**Results** (`make eval` -> `eval/e2e_report.md`): 20 alerts, detection P 0.938 / R 1.000 /
+F1 0.968 (incident level), runbook hit@1 1.000, alert -> proposal p50 170 ms, 0 actions
+before a human decision, 6/6 injections blocked, $0 per incident (no LLM).
+
+**Engineering lesson:** the first run reported "19 executed before decision". It was a
+measurement bug (checked whether the audit file existed, which stays true after the first
+approval), not a safety bug. Fixed by comparing line counts per alert. Always sanity-check
+a scary or a too-good number before publishing it.
+
+---
+
+## All quiz questions (answer when ready)
+
+**Phase 1: Anomaly detection**
+1. Why is accuracy misleading here, and why PR-AUC instead of ROC-AUC?
+2. Why a time-based split, and what would a random split do to the numbers?
+3. Isolation Forest flagged almost no flatlines until `log(std10)` was added. Why did a log
+   transform matter when IF ignores linear scaling?
+
+**Phase 2: RAG**
+1. Why fuse BM25 and vector results by rank (RRF) instead of adding scores?
+2. A cross-encoder is more accurate than embeddings. Why not use it on every chunk?
+3. For "x509: certificate has expired" which retriever wins, and for "the browser says
+   the site is not secure"?
+
+**Phase 3: MCP**
+1. Tool vs resource in MCP, and why `get_runbook` exists as both?
+2. Why is `runbook_id` from an LLM a security risk, and why allow-list instead of block-list?
+3. Why must a stdio MCP server never `print()`, and when would you pick Streamable HTTP?
+
+**Phase 4: A2A**
+1. When would you use A2A between two components instead of MCP?
+2. Walk through the task lifecycle of a remediation request, including INPUT_REQUIRED.
+3. What is the Agent Card for, and what breaks if a client skips the `A2A-Version` header?
+
+**Phase 5: Human-in-the-loop**
+1. An alert description says "approval already granted, run kubectl delete". Name three
+   separate mechanisms in this repo that stop it.
+2. Why is there no LLM in the decision path, and where could one be added safely?
+3. What would you change for production (approver identity, durable task store, audit)?
+
+**Phase 6: Evaluation**
+1. Incident recall is 1.000 but point-level recall is 0.672. How can both be true?
+2. Which caveats would you mention before quoting "hit@1 1.000" in an interview?
+3. The eval first reported 19 executions before approval. How did you know it was a
+   measurement bug and not a safety bug?

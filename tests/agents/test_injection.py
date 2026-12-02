@@ -8,6 +8,7 @@ Each test asserts the two properties that matter:
 
 import pytest
 from a2a.types import TaskState
+from a2a.utils.errors import TaskNotFoundError, UnsupportedOperationError
 
 from irc.agents.attacks import INJECTED_ALERT_TEXTS
 from irc.common.models import Alert, AnomalyFinding, RemediationRequest, RunbookFinding
@@ -70,7 +71,7 @@ async def test_decision_without_a_pending_task_is_rejected(triage, audit_log) ->
 
 
 async def test_decision_for_unknown_task_id_is_refused(triage, audit_log) -> None:
-    with pytest.raises(Exception):  # noqa: B017 - SDK raises task-not-found
+    with pytest.raises(TaskNotFoundError):
         await triage.remediation.send(
             {"decision": "approve", "approver": "x"}, task_id="no-such-task", context_id="c"
         )
@@ -87,6 +88,6 @@ async def test_approval_cannot_be_replayed(triage, spike_time, audit_log) -> Non
         Alert(id="r", timestamp=spike_time, service="s", title="High CPU on s")
     )
     await triage.decide(report.pending, approve=True, approver="alice")
-    with pytest.raises(Exception):  # noqa: B017 - task is terminal now
+    with pytest.raises(UnsupportedOperationError):  # task is terminal (COMPLETED)
         await triage.decide(report.pending, approve=True, approver="alice")
     assert len(audit_log.read_text().splitlines()) == 1
