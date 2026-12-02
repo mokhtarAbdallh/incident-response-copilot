@@ -27,17 +27,18 @@ def test_features_are_causal_no_future_leakage() -> None:
     pd.testing.assert_frame_equal(before, after)
 
 
-def test_flatline_gives_zero_short_std() -> None:
+def test_flatline_gives_very_low_log_std() -> None:
     df = generate_metrics(days=14, seed=3)
     f = build_features(df)
     for _, g in df[df.anomaly_type == "flatline"].groupby("anomaly_id"):
         metric = g["anomaly_metric"].iloc[0]
         inside = g.index[10:]  # after the first 10 min, the whole window is frozen
         if len(inside):
-            # pandas' rolling std is an online algorithm, so float error leaves ~1e-7,
-            # not exact 0. Compare against normal volatility instead of against 0.
-            normal_std = f.loc[df.is_anomaly == 0, f"{metric}__std10"].median()
-            assert (f.loc[inside, f"{metric}__std10"] < 1e-3 * normal_std).all()
+            # frozen window: std ~0 (pandas' online algorithm leaves ~1e-7, not exact 0)
+            # -> log is far below normal noise. e^-5 = 150x smaller than typical volatility.
+            col = f"{metric}__log_std10"
+            normal = f.loc[df.is_anomaly == 0, col].median()
+            assert (f.loc[inside, col] < normal - 5).all()
 
 
 def test_spike_has_large_z() -> None:
